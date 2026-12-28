@@ -1,0 +1,14 @@
+# secrets and per-clinic configuration
+.env
+.env.*
+clinics/
+import/*.csv
+!import/patients.example.csv
+# dependencies and build output
+node_modules/
+.next/
+# backups, logs, temp
+*.dump
+*.log
+__pycache__/
+.DS_Store

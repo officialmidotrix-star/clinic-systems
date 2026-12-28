@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+:root{--bg:#f3f6f6;--card:#fff;--ink:#102a2c;--mute:#5d7375;--line:#dbe5e5;--brand:#0f766e}
+[data-theme=dark]{color-scheme:dark;--bg:#0c1718;--card:#132223;--ink:#e6efef;--mute:#8fa6a7;--line:#22383a}
+body{background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Arabic',sans-serif}
+.btn{@apply rounded-lg px-4 py-2 font-semibold text-white;background:var(--brand)}
+.ghost{@apply rounded-lg px-3 py-1.5 text-sm border;border-color:var(--line)}
+.field{@apply w-full rounded-lg border px-3 py-2;background:var(--card);border-color:var(--line)}
+.card{@apply rounded-xl border;background:var(--card);border-color:var(--line)}
+.mute{color:var(--mute);font-size:.85rem}
+.bubble{@apply max-w-[80%] rounded-2xl px-4 py-2 whitespace-pre-wrap;background:var(--bg)}
+.out{@apply self-end text-white;background:var(--brand)}
+.note{@apply self-center border border-dashed text-sm;border-color:var(--brand)}
+.av{@apply grid size-10 shrink-0 place-items-center rounded-full font-semibold;background:color-mix(in srgb,var(--brand) 22%,transparent)}
+.chip{@apply rounded-full px-2.5 py-0.5 text-xs whitespace-nowrap;background:color-mix(in srgb,var(--mute) 18%,transparent)}
+.hot{@apply text-red-500;background:color-mix(in srgb,red 14%,transparent)}
+.bubble{@apply max-w-[75%] self-start rounded-ss-md border;border-color:var(--line);background:color-mix(in srgb,var(--mute) 14%,var(--card))}
+.out{@apply self-end rounded-se-md rounded-ss-2xl border-0 text-white;background:var(--brand)}
+.note{@apply self-center border-dashed text-sm;border-color:#d4a017;background:color-mix(in srgb,#d4a017 12%,transparent)}
+.ghost,.btn{@apply cursor-pointer whitespace-nowrap transition hover:brightness-125}

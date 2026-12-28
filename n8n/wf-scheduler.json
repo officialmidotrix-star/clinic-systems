@@ -1,0 +1,211 @@
+{
+ "id": "wfScheduler00001",
+ "name": "WF-Scheduler",
+ "nodes": [
+  {
+   "id": "0aba75a4-a217-50aa-82f1-515ca9b29226",
+   "name": "Every 2 Minutes",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "minutes",
+       "minutesInterval": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "166bd18b-2f43-5ab5-8b94-86746531ea9b",
+   "name": "Tick",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    220,
+    0
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT scheduler_tick()",
+    "options": {}
+   },
+   "credentials": {
+    "postgres": {
+     "id": "pgClinic",
+     "name": "Clinic Postgres"
+    }
+   }
+  },
+  {
+   "id": "50828219-94e9-51dc-8384-e758e9a47818",
+   "name": "Claim Due",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    440,
+    0
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT j->'send' AS send FROM jsonb_array_elements(claim_tasks(30)) j",
+    "options": {}
+   },
+   "credentials": {
+    "postgres": {
+     "id": "pgClinic",
+     "name": "Clinic Postgres"
+    }
+   }
+  },
+  {
+   "id": "68fc1937-c8ab-5e83-9b06-c8b598c06254",
+   "name": "Has Work?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    660,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "Has Work?",
+       "leftValue": "={{ !!$json.send }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "f6326735-83f4-5ed8-a6fb-ba63c7d005de",
+   "name": "Send",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.2,
+   "position": [
+    880,
+    0
+   ],
+   "parameters": {
+    "source": "database",
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "wfSendMessage001"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "903923ee-c759-5c3f-9d97-18c75b20112b",
+   "name": "Complete",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    1100,
+    0
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT complete_task($1::jsonb)",
+    "options": {
+     "queryReplacement": "={{ [ JSON.stringify($json.r || null) ] }}"
+    }
+   },
+   "credentials": {
+    "postgres": {
+     "id": "pgClinic",
+     "name": "Clinic Postgres"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Every 2 Minutes": {
+   "main": [
+    [
+     {
+      "node": "Tick",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Tick": {
+   "main": [
+    [
+     {
+      "node": "Claim Due",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Claim Due": {
+   "main": [
+    [
+     {
+      "node": "Has Work?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Has Work?": {
+   "main": [
+    [
+     {
+      "node": "Send",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send": {
+   "main": [
+    [
+     {
+      "node": "Complete",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": false,
+ "pinData": {},
+ "settings": {
+  "executionOrder": "v1",
+  "saveDataSuccessExecution": "none",
+  "saveDataErrorExecution": "all"
+ }
+}

@@ -1,0 +1,65 @@
+# NOT TESTED (no Docker in the build environment). One clinic = one project:
+#   docker compose --env-file clinics/<slug>/.env -p <slug> up -d --build
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: [ "db:/var/lib/postgresql/data" ]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+  init:            # creates the clinic database once (safe to run again)
+    image: pgvector/pgvector:pg16
+    profiles: [tools]
+    depends_on: { db: { condition: service_healthy } }
+    working_dir: /app
+    volumes: [ "./:/app:ro" ]
+    environment: { PGHOST: db, PGUSER: postgres, PGPASSWORD: "${POSTGRES_PASSWORD}", INIT_IF_MISSING: "1", ADMIN_PASSWORD: "${ADMIN_PASSWORD}", TIMEZONE: "${TIMEZONE}", CURRENCY: "${CURRENCY}",
+                   COUNTRY_CODE: "${COUNTRY_CODE}", N8N_DB_PASSWORD: "${N8N_DB_PASSWORD}", DASHBOARD_DB_PASSWORD: "${DASHBOARD_DB_PASSWORD}", CLINIC_NAME: "${CLINIC_NAME}", ADMIN_EMAIL: "${ADMIN_EMAIL}" }
+    entrypoint: ["bash", "-c", "bash scripts/init_clinic.sh clinic \"$$CLINIC_NAME\" \"$$ADMIN_EMAIL\""]
+  seed:            # optional demo data (fake patients), only on a fresh clinic
+    image: pgvector/pgvector:pg16
+    profiles: [tools]
+    depends_on: { db: { condition: service_healthy } }
+    working_dir: /app
+    volumes: [ "./:/app:ro" ]
+    environment: { PGHOST: db, PGUSER: postgres, PGPASSWORD: "${POSTGRES_PASSWORD}", PGDATABASE: clinic, ADMIN_PASSWORD: "${ADMIN_PASSWORD}" }
+    entrypoint: ["bash", "-c", "psql -v ON_ERROR_STOP=1 -v pwd=\"$$ADMIN_PASSWORD\" -f db/seed.sql"]
+  tools:           # CSV import:  docker compose ... run --rm tools scripts/import_patients.mjs import/patients.csv [--commit]
+    build: { context: ., dockerfile: dashboard/Dockerfile }
+    profiles: [tools]
+    depends_on: { db: { condition: service_healthy } }
+    working_dir: /app
+    volumes: [ "./import:/app/import:ro" ]
+    environment: { PGHOST: db, PGUSER: postgres, PGPASSWORD: "${POSTGRES_PASSWORD}", PGDATABASE: clinic }
+    entrypoint: ["node"]
+  n8n:
+    image: n8nio/n8n:2.49.9
+    depends_on: { db: { condition: service_healthy } }
+    ports: [ "${N8N_PORT}:5678" ]
+    environment:
+      N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY}"
+      WEBHOOK_URL: "${PUBLIC_N8N_URL}/"
+      GENERIC_TIMEZONE: "${TIMEZONE}"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "72"
+      META_APP_SECRET: "${META_APP_SECRET}"
+      META_VERIFY_TOKEN: "${META_VERIFY_TOKEN}"
+      WEBFORM_SECRET: "${WEBFORM_SECRET}"
+      STAFF_API_SECRET: "${STAFF_API_SECRET}"
+    volumes: [ "n8n:/home/node/.n8n" ]
+    restart: unless-stopped
+  dashboard:
+    build: { context: ., dockerfile: dashboard/Dockerfile }
+    depends_on: { db: { condition: service_healthy } }
+    ports: [ "${DASH_PORT}:3100" ]
+    environment:
+      DATABASE_URL: "postgres://dashboard_login:${DASHBOARD_DB_PASSWORD}@db:5432/clinic"
+      SESSION_SECRET: "${SESSION_SECRET}"
+      N8N_URL: "http://n8n:5678"
+      STAFF_API_SECRET: "${STAFF_API_SECRET}"
+      EMBEDDINGS_API_KEY: "${EMBEDDINGS_API_KEY}"
+      COOKIE_SECURE: "false"      # set to true behind HTTPS
+    restart: unless-stopped
+volumes: { db: {}, n8n: {} }

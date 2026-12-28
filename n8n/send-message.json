@@ -1,0 +1,204 @@
+{
+ "id": "wfSendMessage001",
+ "name": "Send Message",
+ "nodes": [
+  {
+   "id": "c88e9a59-5673-57a9-8a89-df5b68c082bb",
+   "name": "Start",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "inputSource": "passthrough"
+   }
+  },
+  {
+   "id": "948dbe15-c745-5580-8b12-9071b43be7ef",
+   "name": "Prepare",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    220,
+    0
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT prepare_send($1::jsonb) AS r",
+    "options": {
+     "queryReplacement": "={{ [ JSON.stringify($json.send) ] }}"
+    }
+   },
+   "credentials": {
+    "postgres": {
+     "id": "pgClinic",
+     "name": "Clinic Postgres"
+    }
+   }
+  },
+  {
+   "id": "7bb48836-ade2-5f1b-b58a-2455de1ffb42",
+   "name": "Allowed?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "Allowed?",
+       "leftValue": "={{ $json.r.ok }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "5aaaeb9f-716d-5ba2-977c-1c4ede96fa15",
+   "name": "Call Channel API",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    660,
+    -80
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $json.r.url }}",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.r.body) }}",
+    "options": {
+     "timeout": 15000,
+     "response": {
+      "response": {
+       "fullResponse": true,
+       "neverError": true
+      }
+     }
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "meta",
+     "name": "Meta token"
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "255f06e7-df7b-59b8-8946-e02e39df34f9",
+   "name": "Record Result",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    880,
+    -80
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT record_send($1::jsonb) AS r",
+    "options": {
+     "queryReplacement": "={{ [ JSON.stringify({message_id: $('Prepare').item.json.r.message_id, status_code: $json.statusCode, response: $json.body, after: $('Prepare').item.json.r.after}) ] }}"
+    }
+   },
+   "credentials": {
+    "postgres": {
+     "id": "pgClinic",
+     "name": "Clinic Postgres"
+    }
+   }
+  },
+  {
+   "id": "7d3b3878-06fc-51e4-9c75-f65af48c9eb6",
+   "name": "Blocked",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "position": [
+    660,
+    120
+   ],
+   "parameters": {}
+  }
+ ],
+ "connections": {
+  "Start": {
+   "main": [
+    [
+     {
+      "node": "Prepare",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prepare": {
+   "main": [
+    [
+     {
+      "node": "Allowed?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Allowed?": {
+   "main": [
+    [
+     {
+      "node": "Call Channel API",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Blocked",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Call Channel API": {
+   "main": [
+    [
+     {
+      "node": "Record Result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": false,
+ "pinData": {},
+ "settings": {
+  "executionOrder": "v1",
+  "saveDataSuccessExecution": "none",
+  "saveDataErrorExecution": "all"
+ }
+}

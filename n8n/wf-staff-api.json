@@ -1,0 +1,354 @@
+{
+ "id": "wfStaffApi000001",
+ "name": "WF-Staff-API",
+ "nodes": [
+  {
+   "id": "fc0c7207-dd6d-5ac0-b374-12201007aa6c",
+   "name": "Staff Request",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "staff-api",
+    "responseMode": "responseNode",
+    "options": {
+     "rawBody": true
+    }
+   },
+   "webhookId": "staff-api-post"
+  },
+  {
+   "id": "60c3d116-54b1-5ef3-8a3b-e20d11f10347",
+   "name": "Verify",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    200,
+    0
+   ],
+   "parameters": {
+    "jsCode": "// Signed by the dashboard server, valid for 5 minutes. Fails closed.\nconst crypto = require('crypto');\nconst raw = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst secret = $env.STAFF_API_SECRET;\nconst given = String($input.first().json.headers['x-staff-signature'] || '');\nlet valid = false, body = null;\nif (secret && given) {\n  const want = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\n  valid = want.length === given.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(given));\n}\nif (valid) {\n  try { body = JSON.parse(raw.toString('utf8')); } catch (e) { valid = false; }\n  if (valid && !(Math.abs(Date.now() / 1000 - Number(body.ts)) <= 300)) valid = false;\n}\nreturn [{ json: { valid, body }, pairedItem: { item: 0 } }];"
+   }
+  },
+  {
+   "id": "ad11f499-09db-59e6-8c0c-38270dea3fb5",
+   "name": "Signed?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    400,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "Signed?",
+       "leftValue": "={{ $json.valid }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "4880cfbc-baf4-581e-ad84-9a71d3a88559",
+   "name": "Reject",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    600,
+    200
+   ],
+   "parameters": {
+    "respondWith": "noData",
+    "options": {
+     "responseCode": 401
+    }
+   }
+  },
+  {
+   "id": "cf914059-850d-5811-8b27-5145e746ee7c",
+   "name": "Run Action",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    600,
+    0
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT staff_action($1::jsonb) AS r",
+    "options": {
+     "queryReplacement": "={{ [ JSON.stringify($json.body) ] }}"
+    }
+   },
+   "credentials": {
+    "postgres": {
+     "id": "pgClinic",
+     "name": "Clinic Postgres"
+    }
+   }
+  },
+  {
+   "id": "71a2e4d2-87e9-54b0-924a-988bda24a082",
+   "name": "Has Sends?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    800,
+    0
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "Has Sends?",
+       "leftValue": "={{ ($json.r.sends || []).length > 0 }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "e6fb79a2-12ca-5a97-9bc0-4c8529e0e02a",
+   "name": "Split",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1000,
+    -100
+   ],
+   "parameters": {
+    "jsCode": "return $input.first().json.r.sends.map(send => ({ json: { send }, pairedItem: { item: 0 } }));"
+   }
+  },
+  {
+   "id": "f6326735-83f4-5ed8-a6fb-ba63c7d005de",
+   "name": "Send",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.2,
+   "position": [
+    1200,
+    -100
+   ],
+   "parameters": {
+    "source": "database",
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "wfSendMessage001"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "id": "37ff53b9-64ee-518c-801d-e3677a8f3397",
+   "name": "Gather",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1400,
+    -100
+   ],
+   "parameters": {
+    "jsCode": "return [{ json: { results: $input.all().map(i => i.json.r || { ok: false }) } }];"
+   }
+  },
+  {
+   "id": "98463761-22ca-5c47-b7ed-cd934607fb6b",
+   "name": "Result",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    1600,
+    -100
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT staff_result($1::jsonb) AS r",
+    "options": {
+     "queryReplacement": "={{ [ JSON.stringify($json) ] }}"
+    }
+   },
+   "credentials": {
+    "postgres": {
+     "id": "pgClinic",
+     "name": "Clinic Postgres"
+    }
+   }
+  },
+  {
+   "id": "b9abdcff-c1ce-5e18-9759-e82cd7f51a88",
+   "name": "Answer",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1850,
+    0
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify(Object.assign({}, $json.r, { sends: undefined })) }}",
+    "options": {
+     "responseCode": "={{ $json.r.status || 200 }}"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Staff Request": {
+   "main": [
+    [
+     {
+      "node": "Verify",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Verify": {
+   "main": [
+    [
+     {
+      "node": "Signed?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Signed?": {
+   "main": [
+    [
+     {
+      "node": "Run Action",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reject",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Run Action": {
+   "main": [
+    [
+     {
+      "node": "Has Sends?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Has Sends?": {
+   "main": [
+    [
+     {
+      "node": "Split",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Answer",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Split": {
+   "main": [
+    [
+     {
+      "node": "Send",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send": {
+   "main": [
+    [
+     {
+      "node": "Gather",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Gather": {
+   "main": [
+    [
+     {
+      "node": "Result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Result": {
+   "main": [
+    [
+     {
+      "node": "Answer",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": false,
+ "pinData": {},
+ "settings": {
+  "executionOrder": "v1",
+  "saveDataSuccessExecution": "none",
+  "saveDataErrorExecution": "all"
+ }
+}

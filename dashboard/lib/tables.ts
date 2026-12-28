@@ -1,0 +1,26 @@
+// [column, label, type, editable]. The database decides who may really write (column grants + RLS).
+export type Field = [string, string, 'text' | 'number' | 'date' | 'bool' | 'area', boolean];
+export const T: Record<string, { title: string; sql: string; f: Field[]; add?: string[]; who: string[] }> = {
+  patients: { title: 'المرضى', who: ['reception', 'manager', 'admin'],
+    sql: "SELECT id, full_name, phone, status, source, notes FROM patients WHERE ($1 = '' OR full_name ILIKE $2 OR phone LIKE $2) ORDER BY id DESC LIMIT 60",
+    f: [['full_name', 'الاسم', 'text', true], ['phone', 'الهاتف', 'text', true], ['status', 'الحالة', 'text', false], ['source', 'المصدر', 'text', false], ['notes', 'ملاحظات', 'area', true]] },
+  services: { title: 'الخدمات والأسعار', who: ['manager', 'admin'], add: ['name_ar', 'price', 'duration_min'],
+    sql: 'SELECT id, name_ar, price, duration_min, buffer_min, active::text FROM services WHERE $1 = $1 ORDER BY id',
+    f: [['name_ar', 'الخدمة', 'text', true], ['price', 'السعر', 'number', true], ['duration_min', 'المدة (دقيقة)', 'number', true], ['buffer_min', 'تحضير وتعقيم (دقيقة)', 'number', true], ['active', 'نشطة', 'bool', true]] },
+  doctors: { title: 'الأطباء', who: ['manager', 'admin'], add: ['name'],
+    sql: 'SELECT id, name, active::text FROM doctors WHERE $1 = $1 ORDER BY id', f: [['name', 'الاسم', 'text', true], ['active', 'يعمل', 'bool', true]] },
+  offers: { title: 'العروض', who: ['manager', 'admin'], add: ['title', 'terms', 'starts', 'ends'],
+    sql: 'SELECT id, title, terms, starts::text, ends::text, approved_by FROM offers WHERE $1 = $1 ORDER BY id DESC',
+    f: [['title', 'العنوان', 'text', true], ['terms', 'الشروط', 'area', true], ['starts', 'من', 'date', true], ['ends', 'إلى', 'date', true]] },
+  rooms: { title: 'الغرف', who: ['manager', 'admin'], add: ['name'], sql: 'SELECT id, name FROM rooms WHERE $1 = $1 ORDER BY id', f: [['name', 'الاسم', 'text', true]] },
+  devices: { title: 'الأجهزة', who: ['manager', 'admin'], add: ['name'], sql: 'SELECT id, name FROM devices WHERE $1 = $1 ORDER BY id', f: [['name', 'الاسم', 'text', true]] },
+  packages: { title: 'الباقات', who: ['manager', 'admin'], sql: 'SELECT k.id, coalesce(p.full_name, p.phone) AS who, s.name_ar AS service, k.total, k.used, k.expires_on::text FROM packages k JOIN patients p ON p.id = k.patient_id JOIN services s ON s.id = k.service_id WHERE $1 = $1 ORDER BY k.id DESC',
+    f: [['who', 'المريض', 'text', false], ['service', 'الخدمة', 'text', false], ['total', 'عدد الجلسات', 'number', true], ['used', 'المستهلك', 'number', true], ['expires_on', 'ينتهي في', 'date', true]] },
+  templates: { title: 'قوالب الرسائل', who: ['manager', 'admin'], sql: 'SELECT id, name, lang, category, body, approved::text FROM templates WHERE $1 = $1 ORDER BY name, lang',
+    f: [['name', 'القالب', 'text', false], ['lang', 'اللغة', 'text', false], ['body', 'النص (معتمد من Meta؟)', 'area', true], ['approved', 'معتمد', 'bool', true]] },
+  reviews: { title: 'التقييمات', who: ['manager', 'admin'], add: ['source', 'rating', 'body'], sql: 'SELECT r.id, coalesce(p.full_name, \'—\') AS who, CASE r.source WHEN \'private\' THEN \'استبيان خاص\' WHEN \'google\' THEN \'Google\' ELSE r.source END AS source, r.rating, r.body, r.draft_reply FROM reviews r LEFT JOIN patients p ON p.id = r.patient_id WHERE $1 = $1 ORDER BY r.rating NULLS LAST, r.id DESC',
+    f: [['who', 'المريض', 'text', false], ['source', 'المصدر', 'text', false], ['rating', 'التقييم', 'number', false], ['body', 'نص التقييم', 'area', true], ['draft_reply', 'مسودة الرد (يراجعها إنسان قبل النشر)', 'area', true]] },
+  kb_docs: { title: 'المعرفة', who: ['manager', 'admin'], add: ['title', 'body'],
+    sql: 'SELECT id, title, body, kind, approved::text FROM kb_docs WHERE $1 = $1 ORDER BY id',
+    f: [['title', 'العنوان', 'text', true], ['body', 'النص', 'area', true], ['approved', 'معتمد', 'bool', true]] },
+};
